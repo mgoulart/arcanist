@@ -435,7 +435,14 @@ final class FutureIterator
       // exits but a socket is kept open. But we don't actually need to do
       // anything because the SIGCHLD will interrupt the stream_select(), as
       // long as we have a handler registered.
-      if (function_exists('pcntl_signal')) {
+      //
+      // On PHP 8.5, delivering SIGCHLD to a userland handler while the new
+      // tail-call VM is dispatching a call segfaults the engine (observed on
+      // 8.5.7, macOS arm64: ZEND_DO_FCALL_SPEC_*_TAILCALL_HANDLER reads a
+      // null frame). Skip the handler there: SIGCHLD is ignored by default,
+      // so the only cost is that stream_select() waits out its timeout in
+      // the rare case above instead of returning early.
+      if (PHP_VERSION_ID < 80500 && function_exists('pcntl_signal')) {
         if (!pcntl_signal(SIGCHLD, array(__CLASS__, 'handleSIGCHLD'))) {
           throw new Exception(pht('Failed to install signal handler!'));
         }
